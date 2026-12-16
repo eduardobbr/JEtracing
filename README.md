@@ -4,8 +4,98 @@
 
 Sistema de corte da **JE Molduras**.
 
-Transforma desenhos (DXF, SVG, JSON) em G-code do **Mach3** para cortar EPS e XPS
+Transforma desenhos (DXF, SVG, DC1, JSON) em G-code do **Mach3** para cortar EPS e XPS
 com fio quente. Funciona offline, no desktop (Windows e macOS) ou no navegador.
+
+## Instalar e abrir
+
+Siga a parte do seu sistema. Precisa de internet só para instalar; depois o programa
+funciona sem ela.
+
+### Mac
+
+**1. Instale o Python 3.11** (uma vez só). Abra a
+[página do Python 3.11.9](https://www.python.org/downloads/release/python-3119/), baixe o
+**macOS 64-bit universal2 installer**, abra o arquivo e avance até o fim. Serve para Mac
+Intel e Apple Silicon (M1, M2...).
+
+**2. Baixe e instale o JEtracing** (uma vez só). Abra o **Terminal** (Cmd + Espaço, digite
+`Terminal`) e cole:
+
+```bash
+cd ~
+git clone https://github.com/eduardobbr/JEtracing.git
+cd JEtracing
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+Se o Mac pedir para instalar as "ferramentas de linha de comando", aceite, espere terminar
+e cole de novo.
+
+**3. Abra o programa.** É este o comando do dia a dia:
+
+```bash
+cd ~/JEtracing && .venv/bin/python jetracing-gui
+```
+
+### Windows 10 e 11
+
+**1. Instale o Python 3.11** (uma vez só). Abra a
+[página do Python 3.11.9](https://www.python.org/downloads/release/python-3119/), baixe o
+**Windows installer (64-bit)** e clique em **Install Now**.
+
+**2. Instale o Git** (uma vez só) por [git-scm.com](https://git-scm.com/download/win), com as
+opções que já vêm marcadas.
+
+**3. Baixe e instale o JEtracing** (uma vez só). Abra o **Prompt de Comando** (tecla Windows,
+digite `cmd`) e cole:
+
+```bat
+cd /d %USERPROFILE%
+git clone https://github.com/eduardobbr/JEtracing.git
+cd JEtracing
+py -3.11 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+```
+
+**4. Abra o programa.** É este o comando do dia a dia:
+
+```bat
+cd /d %USERPROFILE%\JEtracing && .venv\Scripts\python jetracing-gui
+```
+
+### Atualizar
+
+Feche o programa e rode:
+
+| Mac | Windows |
+|---|---|
+| `cd ~/JEtracing` | `cd /d %USERPROFILE%\JEtracing` |
+| `git pull` | `git pull` |
+| `.venv/bin/python -m pip install -r requirements.txt` | `.venv\Scripts\python -m pip install -r requirements.txt` |
+
+### Se não abrir
+
+| Mensagem | O que fazer |
+|---|---|
+| `command not found: python3.11` ou `py não é reconhecido` | O Python 3.11 não foi instalado. Faça o passo 1, feche o terminal e abra de novo. |
+| `git não é reconhecido` | Instale o Git, feche o Prompt e abra de novo. |
+| `destination path 'JEtracing' already exists` | O projeto já foi baixado. Pule a linha do `git clone`. |
+| `No such file or directory: .venv/bin/python` | Falta a instalação. Refaça o passo em que se baixa e instala o JEtracing. |
+| `No module named 'tkinter'` | Este Python veio sem janelas. Use o instalador do passo 1, apague a pasta `.venv` e instale de novo. |
+| `No module named 'ezdxf'` | Rode de novo a linha do `pip install`. |
+
+## Primeiro corte
+
+1. **Tamanho da mesa...**: informe a área da sua máquina.
+2. **Placa de isopor...**: informe o tamanho da placa e onde ela está.
+3. Desenhe as peças ou abra um arquivo.
+4. Ajuste as abas **Corte** e **Máquina**.
+5. Clique em **Gerar G-code**, leia os avisos e confira em **Simular corte**.
+6. Clique em **Salvar G-code** e carregue o `.tap` no Mach3.
+
+Antes do primeiro corte real, rode o programa no Mach3 com o fio frio e sem material.
 
 ## Desenhar
 
@@ -53,16 +143,6 @@ direito > **Cortar só a seleção**.
 
 A versão web não tem as ferramentas de desenho.
 
-## Uso rápido
-
-1. Abra o desenho. No Windows, também dá para arrastar o arquivo sobre o `JEtracing.exe`.
-2. Confira as medidas e os avisos.
-3. Ajuste as abas **Corte** e **Máquina**.
-4. Clique em **Gerar G-code** e confira a **simulação**.
-5. Salve o `.tap` e carregue no Mach3.
-
-Antes do primeiro corte real, rode o programa no Mach3 com o fio frio e sem material.
-
 ## Configurar a máquina
 
 | Campo | Como preencher |
@@ -106,19 +186,18 @@ O zero da peça (X0 Y0) deve ficar com o fio **fora do bloco**.
 Objetos não suportados são sempre informados. DWG, CDR, AI e PDF precisam ser
 exportados como DXF ou SVG.
 
-## Executar pelo código
+## Outros comandos
+
+No Windows, troque `.venv/bin/python` por `.venv\Scripts\python`.
 
 ```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python jetracing-gui [arquivo]    # desktop
-.venv/bin/python jetracing-web              # http://localhost:5001
-.venv/bin/python -m pytest                # testes
+.venv/bin/python jetracing-gui desenho.dxf   # abre já com um desenho
+.venv/bin/python jetracing-web               # versão web: http://localhost:5001
+.venv/bin/python -m pytest                   # testes
 ```
 
 A web só aceita acessos do próprio computador. Para liberar na rede:
-`JETRACING_HOST=0.0.0.0`. Veja [docs/INSTALLATION.md](docs/INSTALLATION.md) e
-[docs/WEB_DEPLOYMENT.md](docs/WEB_DEPLOYMENT.md).
+`JETRACING_HOST=0.0.0.0`. Veja [docs/WEB_DEPLOYMENT.md](docs/WEB_DEPLOYMENT.md).
 
 ## Executável para Windows
 
