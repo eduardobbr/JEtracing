@@ -8,14 +8,16 @@ from typing import List, Optional
 
 from .. import __version__
 from ..core.block import outside
+from ..core.errors import HomeBlocked, TooClose
 from ..core.geometry import Contour, bounds
 from ..core.postprocessor import generate_gcode
 from ..core.settings import data_dir, load_settings, save_settings
 from ..core.text_export import font_families
-from ..core.toolpath import HomeBlocked, Plan, TooClose, plan_job
+from ..core.toolpath import Plan, plan_job
 from . import dims, theme
 from .block import BlockCommands
 from .branding import apply_branding
+from .cove import CoveDialog
 from .dialogs import ask_form
 from .editor import Editor
 from .files import FileCommands
@@ -111,18 +113,20 @@ class App(FileCommands, BlockCommands):
                 )
             else:
                 theme.icon_button(bar, *item).pack(side=tk.LEFT, padx=1)
-        ttk.Button(bar, text="Tamanho da mesa...", command=self.table_dialog).pack(
-            side=tk.LEFT, padx=8
-        )
-        ttk.Button(bar, text="Placa de isopor...", command=self.block_dialog).pack(
-            side=tk.LEFT
-        )
+        # Reason: em janela estreita, o Tk corta o que foi posicionado por último.
         ttk.Button(bar, text="Salvar G-code", command=self.save_dialog).pack(
             side=tk.RIGHT, ipady=2
         )
         ttk.Button(
-            bar, text="Gerar G-code", command=self.generate, style="Primary.TButton"
+            bar, text="Cortar (gerar G-code)", command=self.cut, style="Primary.TButton"
         ).pack(side=tk.RIGHT, padx=8)
+        for text, command in (
+            ("Importar...", self.open_dialog),
+            ("Placa de isopor...", self.block_dialog),
+            ("Sanca...", self.cove_dialog),
+            ("Tamanho da mesa...", self.table_dialog),
+        ):
+            ttk.Button(bar, text=text, command=command).pack(side=tk.LEFT, padx=(8, 0))
         self.file_label = ttk.Label(bar, text="Desenho novo", style="Muted.TLabel")
         self.file_label.pack(side=tk.RIGHT, padx=8)
 
@@ -255,6 +259,10 @@ class App(FileCommands, BlockCommands):
             self._save_settings()
             self.viewer.fit_table()
 
+    def cove_dialog(self) -> None:
+        """Abre os modelos de sanca."""
+        CoveDialog(self)
+
     def _save_settings(self) -> None:
         """Guarda as configurações para a próxima vez."""
         try:
@@ -276,7 +284,7 @@ class App(FileCommands, BlockCommands):
         self.viewer.show(self.contours, [], fit)
         if had_plan:
             self.notify([])
-            self.status.set("O desenho mudou. Gere o G-code de novo.")
+            self.status.set("O desenho mudou. Clique em Cortar de novo.")
 
     def generate(self) -> bool:
         """Planeja o trajeto e gera o G-code.
@@ -301,12 +309,13 @@ class App(FileCommands, BlockCommands):
             question = "%s\n\nMover o desenho todo agora?" % exc
             if not messagebox.askyesno("Peça no X0 Y0", question, parent=self.root):
                 return False
-            box = bounds(self.contours)
+            box, block = bounds(self.contours), self.viewer.block
+            if block:
+                box = tuple(map(min, box[:2], block[:2]))
             self.editor.select_all()
             # Reason: afasta nos dois eixos; o fio precisa contornar a peça.
             dx, dy = max(0.0, 10 - box[0]), max(0.0, 10 - box[1])
             self.editor.move(dx, dy)
-            block = self.viewer.block
             if block:
                 self.set_block(
                     (block[0] + dx, block[1] + dy, block[2] + dx, block[3] + dy)
@@ -315,8 +324,8 @@ class App(FileCommands, BlockCommands):
         except TooClose as exc:
             self._select_parts(exc.parts, settings.kerf)
             self.status.set("G-code não gerado: confira as peças selecionadas")
-            text = "%s\n\nElas ficaram selecionadas no desenho." % exc
-            messagebox.showerror("Peças encostadas", text, parent=self.root)
+            text = "%s\n\nO que precisa de ajuste ficou selecionado no desenho." % exc
+            messagebox.showerror(exc.title, text, parent=self.root)
             return False
         except ValueError as exc:
             self.status.set("G-code não gerado")
@@ -374,7 +383,7 @@ class App(FileCommands, BlockCommands):
         self.preview.config(state=tk.NORMAL)
         self.preview.delete("1.0", tk.END)
         self.preview.insert(
-            "1.0", self.gcode or "Clique em Gerar G-code para ver o programa."
+            "1.0", self.gcode or "Clique em Cortar para ver o programa."
         )
         self.preview.config(state=tk.DISABLED)
 
@@ -384,6 +393,14 @@ class App(FileCommands, BlockCommands):
         """Move a simulação para a posição do controle."""
         if self.plan:
             self.viewer.set_progress(float(value))
+
+    def cut(self) -> None:
+        """Calcula o corte e já mostra o fio cortando."""
+        if self.generate():
+            ready = self.status.get()
+            self.slider.set(0)
+            self._toggle_play()
+            self.status.set(ready + " | Clique em Salvar G-code para levar ao Mach3")
 
     def _toggle_play(self) -> None:
         """Inicia ou pausa a simulação."""

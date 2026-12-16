@@ -109,8 +109,8 @@ class Stage(tk.Canvas):
 
     def _draw_intro(self) -> None:
         """Explica os primeiros passos na mesa vazia."""
-        steps = ["1. Desenhe com as ferramentas da esquerda ou abra um arquivo",
-                 "2. Clique em Gerar G-code e em Simular corte"]  # fmt: skip
+        steps = ["1. Desenhe o que quiser, clique em Sanca... ou abra um arquivo",
+                 "2. Clique em Cortar, confira e salve o G-code"]  # fmt: skip
         if not self.block:
             steps.insert(0, "1. Informe a Placa de isopor: o tamanho e onde ela está")
             steps[1], steps[2] = "2" + steps[1][1:], "3" + steps[2][1:]

@@ -94,13 +94,18 @@ class BlockCommands:
         box = rectangle_box(self.contours[index]) if index is not None else None
         if index is None or not box or box in self._not_block:
             return
+        lines = any(not c.closed for c in self.contours)
         if messagebox.askyesno(
             "Isto é a placa de isopor?",
-            "Todas as peças estão dentro de um retângulo de %s x %s mm.\n\n"
+            "O desenho está dentro de um retângulo de %s x %s mm.\n\n"
             "Ele é a placa de isopor?\n\n"
-            "Sim: a placa não é cortada, só as peças de dentro.\n"
+            "Sim: o contorno da placa não é cortado, só %s.\n"
             "Não: o retângulo é uma peça e os desenhos de dentro são furos dela."
-            % (dims.fmt(box[2] - box[0]), dims.fmt(box[3] - box[1])),
+            % (
+                dims.fmt(box[2] - box[0]),
+                dims.fmt(box[3] - box[1]),
+                "as linhas" if lines else "as peças de dentro",
+            ),
             parent=self.root,
         ):
             self.use_as_block(index)

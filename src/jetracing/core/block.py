@@ -3,7 +3,6 @@
 from typing import List, Optional, Tuple
 
 from .geometry import Contour, bounds, signed_area
-from .nesting import build_tree
 
 Box = Tuple[float, float, float, float]
 
@@ -36,16 +35,28 @@ def find_block(contours: List[Contour]) -> Optional[int]:
     Returns:
         Optional[int]: Índice do retângulo, ou None.
     """
-    roots = build_tree(contours)
-    if len(roots) != 1 or not roots[0].children:
+    best, chosen = 0.0, None
+    for i, contour in enumerate(contours):
+        box = rectangle_box(contour)
+        size = (box[2] - box[0]) * (box[3] - box[1]) if box else 0.0
+        if size > best:
+            best, chosen = size, i
+    if chosen is None or len(contours) < 2:
         return None
-    if rectangle_box(roots[0].contour) is None:
-        return None
-    return next(i for i, c in enumerate(contours) if c is roots[0].contour)
+    x0, y0, x1, y1 = rectangle_box(contours[chosen]) or (0.0, 0.0, 0.0, 0.0)
+    for i, contour in enumerate(contours):
+        # Reason: uma linha que divide a placa pode passar um pouco da borda.
+        inside = [x0 <= x <= x1 and y0 <= y <= y1 for x, y in contour.points]
+        ends = contour.points[0], contour.points[-1]
+        middle = ((ends[0][0] + ends[1][0]) / 2, (ends[0][1] + ends[1][1]) / 2)
+        through = x0 < middle[0] < x1 and y0 < middle[1] < y1
+        if i != chosen and not (all(inside) or (not contour.closed and through)):
+            return None
+    return chosen
 
 
 def outside(contours: List[Contour], block: Box) -> int:
-    """Conta as peças que passam da placa.
+    """Conta as peças fechadas que passam da placa.
 
     Args:
         contours (List[Contour]): Peças.
@@ -56,7 +67,7 @@ def outside(contours: List[Contour], block: Box) -> int:
     """
     count = 0
     for contour in contours:
-        box = bounds([contour])
+        box = bounds([contour]) if contour.closed else None
         if box and (
             min(box[0] - block[0], box[1] - block[1]) < -0.01
             or max(box[2] - block[2], box[3] - block[3]) > 0.01

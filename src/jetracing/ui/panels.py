@@ -29,14 +29,14 @@ def build_toolbox(app: "App", parent: ttk.Frame) -> None:
     low = app.root.winfo_screenheight() < 860
     style = ("Small." if low else "") + "Tool.Toolbutton"
     for tool in TOOLS:
-        if tool.name in ("line", "trim", "measure"):
-            ttk.Separator(box).pack(fill=tk.X, pady=5)
+        if tool.name in ("sheetcut", "pencil", "trim", "measure"):
+            ttk.Separator(box).pack(fill=tk.X, pady=2 if low else 5)
         button = ttk.Radiobutton(
             box, text=" " + tool.label, image=icon(box, tool.icon), value=tool.name,
             compound=tk.LEFT, variable=app.tool_var, style=style,
             command=lambda n=tool.name: app.editor.choose_tool(n),
         )  # fmt: skip
-        button.pack(fill=tk.X, pady=1)
+        button.pack(fill=tk.X, pady=0 if low else 1)
         theme.Tooltip(button, "%s (tecla %s)" % (tool.label, tool.shortcut))
 
 

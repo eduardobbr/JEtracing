@@ -113,6 +113,16 @@ def icons():
             p.dot(11, 7.5),
             p.dot(19.5, 16),
         ),
+        "sheetcut": lambda p: (
+            p.box(3, 4, 8.5, 18),
+            p.box(13.5, 4, 19, 18),
+            p.line((11, 1.5), (11, 20.5), c=ACCENT, w=2),
+        ),
+        "pencil": lambda p: (
+            p.line((4, 18), (5.5, 13), (15, 3.5), (18.5, 7), (9, 16.5), close=True),
+            p.line((12.5, 6), (16, 9.5), w=1.2),
+            p.poly((3.2, 18.8), (4.6, 14.8), (7.2, 17.4), c=ACCENT),
+        ),
         "curve": lambda p: (
             p.line(
                 *[

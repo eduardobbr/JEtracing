@@ -90,9 +90,9 @@ Feche o programa e rode:
 
 1. **Tamanho da mesa...**: informe a área da sua máquina.
 2. **Placa de isopor...**: informe o tamanho da placa e onde ela está.
-3. Desenhe as peças ou abra um arquivo.
+3. Clique em **Sanca...**, desenhe as peças ou abra um arquivo.
 4. Ajuste as abas **Corte** e **Máquina**.
-5. Clique em **Gerar G-code**, leia os avisos e confira em **Simular corte**.
+5. Clique em **Cortar**, leia os avisos e confira a simulação do fio.
 6. Clique em **Salvar G-code** e carregue o `.tap` no Mach3.
 
 Antes do primeiro corte real, rode o programa no Mach3 com o fio frio e sem material.
@@ -107,6 +107,11 @@ Ela aparece em azul, **nunca é cortada**, e o programa avisa se alguma peça pa
 você desenhar a placa como um retângulo em volta das peças, ele pergunta se é a placa antes
 de gerar o corte.
 
+O botão **Sanca...** traz perfis prontos (cavada, arredondada, ondulada, clássica, reta e com
+aba para LED). Escolha o modelo, quanto avança no teto, quanto desce na parede e quantas
+peças. O desenho é a sanca **vista de lado**; o comprimento dela é o da placa no sentido do
+fio. Depois dá para mudar o formato com **Curvar lado** e **Vértices**.
+
 As medidas aparecem enquanto você desenha, move ou redimensiona. Em vermelho, o tamanho
 da peça; em verde, a distância até as peças vizinhas; em marrom, até a borda da mesa.
 Marque **Todas as medidas** para ver o tamanho de todas as peças.
@@ -115,6 +120,8 @@ Marque **Todas as medidas** para ver o tamanho de todas as peças.
 |---|---|---|
 | Selecionar | V | Clique ou arraste uma caixa (Shift soma). Arraste para mover, use as alças para tamanho e giro |
 | Vértices | N | Arraste pontos; duplo clique na linha cria um; Delete apaga |
+| Cortar placa | K | Divide a placa: clique dois pontos, ou digite `100` (mm da esquerda) ou `h50` (mm de baixo) |
+| Lápis | B | Segure o botão e desenhe à mão livre; o traço é suavizado e fecha sozinho |
 | Linha | L | Clique os pontos; feche no primeiro ou termine com Enter |
 | Retângulo, Círculo, Arco, Polígono | R, C, A, P | Clique os pontos ou arraste |
 | Curva livre | U | Clique os pontos por onde a curva passa; feche no primeiro ou termine com Enter |
@@ -166,6 +173,9 @@ O zero da peça (X0 Y0) deve ficar com o fio **fora do bloco**.
 - **O fio não atravessa peças.** Sem recuo, furos não são cortados, e o programa avisa.
 - Se não existir caminho que respeite as duas regras, o G-code **não é gerado** e a
   mensagem diz o que afastar.
+- **Para dividir a placa,** o fio entra por uma borda, sai pela outra e dá a volta **por
+  fora** até o próximo corte. A linha precisa ir de borda a borda, e não se mistura com
+  peças fechadas no mesmo programa.
 - **Com recuo em Z:** cada contorno é cortado separadamente, de dentro para fora.
 - Contornos externos são peças, os de dentro são furos, e assim por diante. Se o
   desenho tem a moldura da placa, responda **Sim** quando o programa perguntar, ou use o

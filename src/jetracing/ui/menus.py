@@ -53,6 +53,7 @@ def build_menu(app: "App") -> None:
                 ("Selecionar tudo", "A", ed.select_all),
                 ("Apagar", "", ed.delete),
                 None,
+                ("Inserir sanca...", "", app.cove_dialog),
                 ("Repetir em grade...", "", ed.array_dialog),
                 ("Contorno paralelo...", "", ed.offset_dialog),
                 ("Unir linhas", "", ed.join),
@@ -114,7 +115,7 @@ def bind_keys(app: "App") -> None:
         ("d", ed.duplicate, False),
     ):  # fmt: skip
         bind("<%s-%s>" % (mod, letter), command, always)
-    bind("<F5>", app.generate, True)
+    bind("<F5>", app.cut, True)
     bind("<Delete>", ed.delete)
     bind("<BackSpace>", ed.backspace)
     bind("<Escape>", ed.cancel)

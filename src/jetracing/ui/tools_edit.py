@@ -9,7 +9,9 @@ from . import dims, theme
 from .dialogs import number
 from .tools import Tool
 from .tools_draw import DRAW_TOOLS, MeasureTool
+from .tools_free import PencilTool
 from .tools_select import SelectTool
+from .tools_sheet import SheetCutTool
 
 if TYPE_CHECKING:  # pragma: no cover
     from .viewer import MouseEvent
@@ -336,4 +338,4 @@ class PanTool(Tool):
         self._last = (ev.x, ev.y)
 
 
-TOOLS = (SelectTool, NodeTool) + DRAW_TOOLS + (BendTool, TrimTool, FilletTool, MeasureTool, PanTool)  # fmt: skip
+TOOLS = (SelectTool, NodeTool, SheetCutTool, PencilTool) + DRAW_TOOLS + (BendTool, TrimTool, FilletTool, MeasureTool, PanTool)  # fmt: skip

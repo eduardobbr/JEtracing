@@ -1,27 +1,19 @@
 """Planejamento do trajeto do fio a partir dos contornos."""
 
 from dataclasses import dataclass, field, replace
-from typing import Dict, List, Union
+from typing import Dict, List, Optional, Union
 
 import numpy as np
 
 from .clearspace import crosses_itself, crowded_pairs, point_gaps
+from .errors import BadCut, HomeBlocked, TooClose
 from .geometry import Contour, bounds, distance, join_contours, point_in_polygon
 from .nesting import Node, apply_kerf, build_tree
 from .planner import HOME, Move, NoPath, Planner, part_boxes, violations
 from .router import segments_of
 from .settings import JobSettings
+from .sheet import plan_cuts
 from .tour import TourPlanner
-
-
-class HomeBlocked(ValueError):
-    """Há uma peça em cima do X0 Y0, de onde o fio sai."""
-
-
-class TooClose(ValueError):
-    """Contornos encostados; ``parts`` são os contornos em conflito."""
-
-    parts: List[Contour] = []
 
 
 @dataclass
@@ -103,14 +95,49 @@ def _check_spacing(contours: List[Contour], gap: float) -> None:
                 "Diminuir esse valor também resolve, se as peças não se tocam."
                 % (_mm(gap), _mm(JobSettings().min_gap))
             )
-        error = TooClose(
+        raise TooClose(
             "%d par(es) de contornos se tocam ou estão a menos de %s mm um do outro; "
             "o fio passaria duas vezes no mesmo lugar e queimaria a peça.\n\n"
             "Afaste, una ou apague: %s.%s"
-            % (len(pairs), _mm(gap), part_boxes([contours[i] for i in pairs[0]]), hint)
+            % (len(pairs), _mm(gap), part_boxes([contours[i] for i in pairs[0]]), hint),
+            [contours[i] for i in sorted({i for p in pairs for i in p})],
         )
-        error.parts = [contours[i] for i in sorted({i for p in pairs for i in p})]
-        raise error
+
+
+def _sheet_cuts(contours: List[Contour], settings: JobSettings) -> Optional[Plan]:
+    """Divide a placa, se o desenho tiver linhas abertas e houver uma placa.
+
+    Args:
+        contours (List[Contour]): Contornos posicionados.
+        settings (JobSettings): Configurações.
+
+    Returns:
+        Optional[Plan]: Plano, ou None se não for esse o caso.
+
+    Raises:
+        ValueError: Se algum corte não puder ser feito.
+    """
+    opened = [c for c in contours if not c.closed]
+    size = settings.block_width, settings.block_height
+    if not opened or min(size) <= 0 or settings.has_z or settings.move_to_origin:
+        return None
+    if len(opened) < len(contours):
+        raise BadCut(
+            "O desenho mistura linhas que dividem a placa com peças fechadas. O fio "
+            "cortaria uma por cima da outra.\n\nGere em dois programas: selecione as "
+            "linhas, use o botão direito > Cortar só a seleção, salve o G-code, "
+            "desfaça e repita com as peças.",
+            opened,
+        )
+    x, y = settings.block_x, settings.block_y
+    moves, notes = plan_cuts(opened, (x, y, x + size[0], y + size[1]), settings)
+    crossed = sum(crosses_itself(c) for c in opened)
+    if crossed:
+        notes.append("%d corte(s) passam por cima deles mesmos." % crossed)
+    plan = Plan(moves, opened, notes)
+    plan.stats = _statistics(moves, opened, settings)
+    _check_table(plan, settings)
+    return plan
 
 
 def _plan_without_z(
@@ -187,6 +214,10 @@ def plan_job(contours: List[Contour], settings: JobSettings) -> Plan:
     if not ready:
         raise ValueError("O desenho não tem nenhum contorno para cortar.")
     ready = _join_open(ready)
+    divided = _sheet_cuts(ready, settings)
+    if divided:
+        divided.warnings = warnings + divided.warnings
+        return divided
     roots = build_tree(ready)
     cutting = ready if settings.has_z else [n.contour for n in roots]
     _check_spacing(cutting, settings.min_gap)

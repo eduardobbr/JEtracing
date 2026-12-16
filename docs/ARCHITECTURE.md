@@ -19,6 +19,7 @@ A simulação usa os mesmos movimentos que geram o G-code.
    percorre o contorno dela, por isso o fio nunca cruza o próprio caminho.
    `planner.Planner`: alternativa em sequência, usada quando há linhas abertas, e corte
    com recuo em Z.
+   `sheet.plan_cuts`: linhas abertas com uma placa definida; volta sempre por fora.
 6. `planner.violations`: conferência independente. Se algum trecho ficar a menos de
    `min_gap` de outro, o trajeto é descartado; sem alternativa, não há G-code.
 

@@ -31,6 +31,9 @@
 
 - [x] Peças encaixadas com vãos de ~1 mm: modo cuidadoso troca a entrada; mensagens de espaço mais claras (2026-12-16)
 - [x] Placa de isopor, curva livre e curvar lado (2026-12-16)
+- [x] Ferramenta Cortar placa: divide de borda a borda e volta por fora (2026-12-16)
+- [x] Sancas prontas por modelo e medida (2026-12-16)
+- [x] Lápis à mão livre e botão Cortar com simulação (2026-12-16)
 
 ## Descoberto durante o trabalho
 
