@@ -1,0 +1,82 @@
+
+name: Build JEtracing for Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Target Windows
+        type: choice
+        required: true
+        default: windows-10-11
+        options:
+          - windows-10-11
+          - windows-7-experimental
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 25
+
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.profile == 'windows-7-experimental' && '3.8.10' || '3.11' }}
+          architecture: ${{ matrix.arch }}
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          if ('${{ inputs.profile }}' -eq 'windows-7-experimental') {
+            python -m pip install -r requirements-desktop.txt pytest flask pyinstaller==4.10 pyinstaller-hooks-contrib==2022.3
+          } else {
+            python -m pip install -r requirements-desktop.txt pytest flask pyinstaller==6.11.1
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip check
+
+      - name: Run tests
+        shell: pwsh
+        run: python -m pytest -q -rs
+
+      - name: Prepare launcher
+        shell: pwsh
+        run: Copy-Item jetracing-gui jetracing_gui.py
+
+      - name: Build executable
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --name JEtracing --paths src --collect-all ezdxf --icon src/jetracing/assets/icon.ico --add-data "src/jetracing/assets;jetracing/assets" --exclude-module flask --exclude-module pytest jetracing_gui.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "dist/JEtracing/JEtracing.exe")) {
+            throw "Executable not found"
+          }
+
+      - name: Test executable
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP "self-test.txt"
+          $p = Start-Process "dist/JEtracing/JEtracing.exe" -ArgumentList "--self-test", "`"$report`"" -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "Self-test timed out" }
+          if (Test-Path $report) { Get-Content $report }
+          if ($p.ExitCode -ne 0) { throw "Self-test failed: $($p.ExitCode)" }
+
+      - name: Upload Windows application
+        uses: actions/upload-artifact@v4
+        with:
+          name: JEtracing-${{ inputs.profile }}-${{ matrix.arch }}
+          path: dist/JEtracing/
+          if-no-files-found: error
+          retention-days: 30

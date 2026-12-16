@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JEtracing - corte com fio quente</title>
+    <link rel="icon" type="image/png" href="{{ url_for('brand', name='icon-32.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<div class="container">
+    <header>
+        <img class="logo" src="{{ url_for('brand', name='logo.png') }}" alt="JEtracing" width="84" height="84">
+        <h1 class="sr-only">JEtracing</h1>
+        <p class="subtitle">JE Molduras | De DXF, SVG, DC1 e JSON para G-code do Mach3</p>
+    </header>
+    <div class="main-content">
+        <div class="sidebar">
+            <div class="section">
+                <h2>Desenho</h2>
+                <input type="file" id="fileInput" aria-label="Abrir desenho" accept="{{ extensions }}">
+                <div id="fileInfo" class="file-info">Nenhum arquivo aberto</div>
+            </div>
+            <div class="section">
+                <button id="generateBtn" class="btn btn-primary" disabled>Gerar G-code</button>
+                <button id="downloadBtn" class="btn btn-secondary" disabled>Baixar G-code</button>
+            </div>
+            <div class="section" id="pathControlSection" hidden>
+                <h2>Contorno selecionado</h2>
+                <div id="selectedShapeInfo" class="info-box"></div>
+                <button id="entryBtn" class="btn btn-small">Entrada neste ponto</button>
+                <button id="autoBtn" class="btn btn-small">Voltar ao automático</button>
+                <button id="removeBtn" class="btn btn-small">Não cortar</button>
+                <div class="param-group">
+                    <label for="direction">Sentido</label>
+                    <select id="direction">
+                        <option value="auto">Automático</option>
+                        <option value="cw">Horário</option>
+                        <option value="ccw">Anti-horário</option>
+                    </select>
+                </div>
+            </div>
+            {% macro number(name, label, value) %}
+            <div class="param-group">
+                <label for="{{ name }}">{{ label }}</label>
+                <input type="number" step="any" id="{{ name }}" data-setting="{{ name }}" value="{{ value }}">
+            </div>
+            {% endmacro %}
+            {% macro check(name, label, on=False) %}
+            <div class="param-group">
+                <label><input type="checkbox" data-setting="{{ name }}" {{ 'checked' if on }}> {{ label }}</label>
+            </div>
+            {% endmacro %}
+            <div class="section">
+                <h2>Corte</h2>
+                {{ number('feed_rate', 'Velocidade de corte (mm/min)', 300) }}
+                {{ number('travel_feed', 'Velocidade de deslocamento (mm/min)', 300) }}
+                {{ number('kerf', 'Largura do corte / kerf (mm)', 0) }}
+                {{ number('lead_length', 'Entrada e saída (mm)', 3) }}
+                {{ number('min_gap', 'Distância mínima até onde o fio já passou (mm)', 0.3) }}
+                {{ number('scale', 'Escala (1 = original)', 1) }}
+                {{ check('move_to_origin', 'Posicionar a peça perto do X0 Y0', True) }}
+                {{ number('margin', 'Margem até o X0 Y0 (mm)', 10) }}
+            </div>
+            <div class="section">
+                <h2>Máquina</h2>
+                {{ check('wire_control', 'Ligar o fio com M3 e desligar com M5', True) }}
+                {{ number('wire_power', 'Potência do fio (S), 0 = não enviar', 0) }}
+                {{ number('warmup_seconds', 'Aquecimento antes do corte (s)', 5) }}
+                {{ check('dwell_in_ms', 'Mach3 configurado com G4 em milissegundos') }}
+                {{ check('exact_stop', 'Cantos exatos (G61)') }}
+                {{ number('table_width', 'Largura da mesa (mm), 0 = não conferir', 0) }}
+                {{ number('table_height', 'Altura da mesa (mm), 0 = não conferir', 0) }}
+                {{ check('has_z', 'A máquina recua o fio pelo eixo Z') }}
+                {{ number('safe_z', 'Z com o fio fora do material (mm)', 10) }}
+                {{ number('cut_z', 'Z de corte (mm)', 0) }}
+                {{ number('plunge_feed', 'Velocidade de descida do Z (mm/min)', 300) }}
+                <div class="param-group">
+                    <label for="units">Unidade do G-code</label>
+                    <select id="units" data-setting="units">
+                        <option value="mm">mm</option>
+                        <option value="inches">polegadas</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div class="main-area">
+            <div class="tabs">
+                <button class="tab-btn active" data-tab="canvas">Desenho</button>
+                <button class="tab-btn" data-tab="gcode">G-code</button>
+            </div>
+            <div id="canvasTab" class="tab-content active">
+                <div class="canvas-container">
+                    <canvas id="cadCanvas" width="800" height="600"></canvas>
+                    <div class="control-group">
+                        <button id="zoomInBtn" class="btn btn-icon" aria-label="Aproximar">+</button>
+                        <button id="zoomOutBtn" class="btn btn-icon" aria-label="Afastar">−</button>
+                        <button id="resetViewBtn" class="btn btn-small">Enquadrar</button>
+                    </div>
+                    <label class="canvas-status">Simulação
+                        <input type="range" id="progress" min="0" max="1" step="0.001" value="1" disabled>
+                    </label>
+                    <div class="canvas-status">Azul: corte | Laranja: entrada e saída | Tracejado: deslocamento</div>
+                    <ul id="warnings"></ul>
+                </div>
+            </div>
+            <div id="gcodeTab" class="tab-content">
+                <div class="gcode-preview">
+                    <div class="gcode-stats"><span id="lineCount">0 linhas</span></div>
+                    <pre id="gcodeOutput">Nenhum G-code gerado</pre>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div id="statusBar" class="status-bar" role="status">Pronto</div>
+</div>
+<script src="{{ url_for('static', filename='js/viewer.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}?v=3"></script>
+</body>
+</html>

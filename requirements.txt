@@ -1,0 +1,18 @@
+# Instalação: python -m pip install -r requirements.txt
+
+# Núcleo e aplicativo desktop
+ezdxf>=1.1.4
+pyclipper>=1.3.0
+svg.path>=7.1
+
+# Interface web (opcional)
+Flask>=2.3.0
+gunicorn>=21.2.0
+
+# Geração de letreiros em tools/ (opcional)
+fontTools>=4.0.0
+
+# Desenvolvimento
+pytest>=7.0.0
+
+# O tkinter acompanha o Python. No Linux: sudo apt-get install python3-tk
