@@ -1,12 +1,15 @@
 """Planejamento do trajeto do fio a partir dos contornos."""
 
+import math
 from dataclasses import dataclass, field, replace
-from typing import Dict, List, Optional, Union
+from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
 
+from .chain import ChainPlanner
 from .clearspace import crosses_itself, crowded_pairs, point_gaps
 from .errors import BadCut, HomeBlocked, TooClose
+from .finish import durations, finish_moves
 from .geometry import Contour, bounds, distance, join_contours, point_in_polygon
 from .nesting import Node, apply_kerf, build_tree
 from .planner import HOME, Move, NoPath, Planner, part_boxes, violations
@@ -131,6 +134,7 @@ def _sheet_cuts(contours: List[Contour], settings: JobSettings) -> Optional[Plan
         )
     x, y = settings.block_x, settings.block_y
     moves, notes = plan_cuts(opened, (x, y, x + size[0], y + size[1]), settings)
+    moves = finish_moves(moves, opened, settings)
     crossed = sum(crosses_itself(c) for c in opened)
     if crossed:
         notes.append("%d corte(s) passam por cima deles mesmos." % crossed)
@@ -140,17 +144,58 @@ def _sheet_cuts(contours: List[Contour], settings: JobSettings) -> Optional[Plan
     return plan
 
 
+def _planners(
+    settings: JobSettings, count: int, closed: bool
+) -> List[List[Union[Planner, TourPlanner]]]:
+    """Formas de planejar, em grupos; um grupo só é usado se o anterior falhar.
+
+    Args:
+        settings (JobSettings): Configurações.
+        count (int): Quantas peças.
+        closed (bool): Se todas são fechadas.
+
+    Returns:
+        list: Grupos; dentro de cada um, vale o trajeto mais rápido.
+    """
+    # Linhas abertas entram por uma ponta e saem pela outra, o que a árvore
+    # não permite; nesta forma as peças são cortadas em sequência.
+    in_order = [
+        Planner(settings, reserve, tight)
+        for reserve, tight in ((True, False), (False, False), (False, True))
+    ]
+    groups: List[List[Union[Planner, TourPlanner]]] = []
+    if closed:
+        first: List[Union[Planner, TourPlanner]] = [ChainPlanner(settings)]
+        # Reason: com muitas peças a corrente sempre ganha; calcular a outra
+        # forma dobraria a espera.
+        if count > 30:
+            groups.append(first)
+            first = []
+        first.append(TourPlanner(settings))
+        if 2 < count <= 60:
+            first.append(ChainPlanner(settings, 30.0))
+        # Reason: com muitas peças a sequência é lenta e nunca ganha.
+        if count <= 8:
+            first.append(in_order.pop(0))
+        groups.append(first)
+        if count <= 60:
+            groups.append([TourPlanner(settings, careful=True)])
+    if count <= 40:
+        groups += [[planner] for planner in in_order]
+    return groups
+
+
 def _plan_without_z(
     roots: List[Node], settings: JobSettings
-) -> Union[Planner, TourPlanner]:
-    """Planeja com o fio sempre no plano, tentando dar cada vez menos folga.
+) -> Tuple[Union[Planner, TourPlanner], List[Move]]:
+    """Planeja com o fio sempre no plano e escolhe o trajeto mais rápido.
 
     Args:
         roots (List[Node]): Peças.
         settings (JobSettings): Configurações.
 
     Returns:
-        Planner: Planejador com o trajeto pronto e conferido.
+        tuple: Planejador usado e o trajeto pronto e conferido.
 
     Raises:
         ValueError: Se nenhum trajeto respeitar a distância mínima.
@@ -165,26 +210,26 @@ def _plan_without_z(
                 "Há uma peça em cima do X0 Y0, de onde o fio sai. Mova o desenho para "
                 "dentro da mesa; 10 mm de folga bastam."
             )
-    planners: List[Union[Planner, TourPlanner]] = []
-    if all(n.contour.closed for n in roots):
-        planners.append(TourPlanner(settings))
-        if len(roots) <= 60:
-            planners.append(TourPlanner(settings, careful=True))
-    if len(roots) <= 40:
-        # Linhas abertas entram por uma ponta e saem pela outra, o que a
-        # árvore não permite; aqui as peças são cortadas em sequência.
-        planners += [
-            Planner(settings, reserve, tight)
-            for reserve, tight in ((True, False), (False, False), (False, True))
-        ]
-    for planner in planners:
-        try:
-            planner.run(roots)
-        except NoPath:
-            continue
-        # Reason: conferência independente; um trajeto ruim nunca vira G-code.
-        if not violations(planner.moves, gap):
-            return planner
+    closed = all(n.contour.closed for n in roots)
+    parts = [n.contour for n in roots]
+    best, lowest = None, (True, math.inf)
+    for group in _planners(settings, len(roots), closed):
+        for planner in group:
+            try:
+                planner.run(roots)
+            except NoPath:
+                continue
+            # Reason: conferência independente; trajeto ruim nunca vira G-code.
+            if violations(planner.moves, gap):
+                continue
+            moves = finish_moves(planner.moves, parts, settings)
+            stats = _statistics(moves, parts, settings)
+            # Reason: economia nenhuma compensa bater no fim de curso.
+            cost = (_leaves_table(stats, settings), stats["seconds"])
+            if cost < lowest:
+                best, lowest = (planner, moves), cost
+        if best:
+            return best
     raise ValueError(
         "O fio não tem por onde passar entre as peças sem repassar ou atravessar "
         "alguma.\n\nAfaste as peças no desenho, deixando um vão de pelo menos %s mm "
@@ -244,14 +289,21 @@ def plan_job(contours: List[Contour], settings: JobSettings) -> Plan:
         planner.prepare_z(ready)
         planner.run_with_z(roots)
         planner.moves.append(Move("rapid", *HOME))
+        moves = finish_moves(planner.moves, cutting, settings)
     else:
-        planner = _plan_without_z(roots, settings)
+        planner, moves = _plan_without_z(roots, settings)
     if planner.changed_entries:
         warnings.append(
             "Em %d peça(s) não havia espaço livre na entrada escolhida; foi usado "
             "outro ponto." % planner.changed_entries
         )
-    plan = Plan(planner.moves, ready, warnings)
+    if settings.travel_feed > settings.feed_rate and not settings.has_z:
+        if min(settings.block_width, settings.block_height) <= 0:
+            warnings.append(
+                "O deslocamento vai na velocidade de corte: sem a placa, não dá para "
+                'saber onde o fio está fora do isopor. Informe em "Placa de isopor...".'
+            )
+    plan = Plan(moves, ready, warnings)
     plan.stats = _statistics(plan.moves, cutting, settings)
     _check_table(plan, settings)
     return plan
@@ -274,13 +326,13 @@ def _statistics(
     position = HOME
     for move in moves:
         size = distance(position, (move.x, move.y))
-        if move.kind in ("cut", "lead"):
+        if move.kind in ("cut", "lead", "tab"):
             cut += size
         else:
             travel += size
         position = (move.x, move.y)
     box = bounds(contours) or (0.0, 0.0, 0.0, 0.0)
-    seconds = 60.0 * (cut / settings.feed_rate + travel / settings.travel_feed)
+    seconds = sum(durations(moves, settings))
     if settings.wire_control:
         seconds += settings.warmup_seconds
     xs = [m.x for m in moves] + [0.0]
@@ -296,6 +348,16 @@ def _statistics(
         "max_x": max(xs),
         "max_y": max(ys),
     }
+
+
+def _leaves_table(stats: Dict[str, float], settings: JobSettings) -> bool:
+    """Informa se o trajeto sai da mesa ou usa coordenadas negativas."""
+    width, height = settings.table_width, settings.table_height
+    return (
+        min(stats["min_x"], stats["min_y"]) < -1e-6
+        or 0 < width < stats["max_x"]
+        or 0 < height < stats["max_y"]
+    )
 
 
 def _check_table(plan: Plan, settings: JobSettings) -> None:

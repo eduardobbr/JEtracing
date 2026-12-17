@@ -7,6 +7,7 @@ grossura dos ramos garante a distância entre a ida e a volta.
 """
 
 import math
+from dataclasses import replace
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 import numpy as np
@@ -23,6 +24,8 @@ _SCALE = 10000.0
 _THICK = 0.54  # Meia grossura do ramo, em relação à distância das peças.
 _REACH = 1.2  # Comprimento da entrada, em relação à distância do eixo do ramo.
 _EDGE = math.radians(62.5)
+
+Step = Tuple[str, Point, bool]  # Tipo do movimento, destino e se é saída.
 
 
 class _Level:
@@ -136,7 +139,9 @@ class TourPlanner:
         self.careful = careful
         self.gap = settings.min_gap
         longest = settings.lead_length / (_REACH * (1 + _THICK))
-        largest = max(2 * self.gap, min(longest, 10.0))
+        # Reason: a ida e a volta de um ramo ficam a duas meias grossuras.
+        apart = settings.lead_gap / (2 * _THICK)
+        largest = max(2 * self.gap, min(longest, 10.0), apart)
         middle = math.sqrt(largest * self.gap)
         self.sizes = [largest, middle, self.gap * 1.05]
         self.moves: List[Move] = []
@@ -160,8 +165,27 @@ class TourPlanner:
         self.levels = [_Level(size, parts) for size in self.sizes]
         self._positive = min(min(p) for c in parts for p in c.points) >= 0
         self._parts = parts
+        self._prepare(parts)
         self._grow(parts)
         self._walk(parts)
+
+    def _prepare(self, parts: Sequence[Contour]) -> None:
+        """Passo extra antes de ligar as peças; aqui não há nenhum."""
+
+    def _linked(self, k: int) -> Set[int]:
+        """Peças cortadas junto com a indicada, inclusive ela."""
+        return {k}
+
+    def _ring(self, part: Contour, k: int, index: int) -> List[Step]:
+        """Movimentos que cortam uma peça a partir de um vértice."""
+        # Reason: no sentido horário, o avanço no fim do corte cai do lado da
+        # saída; no outro, ele cruzaria a linha de entrada.
+        if part.clockwise is None:
+            part = replace(part, clockwise=True)
+        return [
+            ("cut" if n else "lead", point, False)
+            for n, point in enumerate(ring_from(part, index))
+        ]
 
     def _tips(self, part: Contour, level: _Level) -> List[Tuple[int, Point]]:
         """Vértices por onde dá para entrar e a ponta do ramo de cada um.
@@ -204,9 +228,20 @@ class TourPlanner:
         Raises:
             NoPath: Se sobrar alguma peça sem ligação.
         """
-        options = [[self._tips(p, level) for p in parts] for level in self.levels]
+        options: Dict[Tuple[int, int], List[Tuple[int, Point]]] = {}
+
+        def tips(n: int, k: int) -> List[Tuple[int, Point]]:
+            # Reason: quase sempre basta a primeira folga, e de poucas peças.
+            if (n, k) not in options:
+                options[n, k] = self._tips(parts[k], self.levels[n])
+            return options[n, k]
+
+        tightest = len(self.levels) - 1
         best = np.full(len(parts), np.inf)
-        spots = [np.asarray([t for _, t in row] or [HOME]) for row in options[-1]]
+        spots = [
+            np.asarray([t for _, t in row] or [HOME])
+            for row in (tips(tightest, k) for k in range(len(parts)))
+        ]
         pending: Set[int] = set(range(len(parts)))
         fresh = np.asarray([HOME])
         while pending:
@@ -218,13 +253,13 @@ class TourPlanner:
                 best[k] = min(best[k], float(gaps.min()))
             for k in sorted(pending, key=lambda i: best[i]):
                 if any(
-                    self._connect(k, level, options[n][k])
+                    self._connect(k, level, tips(n, k))
                     for n, level in enumerate(self.levels)
                 ):
                     break
             else:
                 raise NoPath(len(pending))
-            pending.remove(k)
+            pending -= self._linked(k)
             forced = parts[k].start_index
             self.changed_entries += forced is not None and forced != self.entries[k][0]
             fresh = np.asarray(sample(self.tree.branches[-1][0], 2.0))
@@ -333,24 +368,23 @@ class TourPlanner:
             if (left - here) % ring.length > (start - here) % ring.length + 1e-6:
                 raise NoPath(0)  # Duas pontas sobrepostas.
             self._follow(ring.between(here, left))
-            part = parts[k]
-            for n, point in enumerate(ring_from(part, self.entries[k][0])):
-                self._go("cut" if n else "lead", point)
-            self._go("lead", ring.at(right))
+            for step in self._ring(parts[k], k, self.entries[k][0]):
+                self._go(*step)
+            self._go("lead", ring.at(right), True)
             here = right
-        self._follow(ring.between(here, start))
-        self._go("travel", HOME)
+        for point in ring.between(here, start) + [HOME]:
+            self._go("travel", point, True)
 
     def _follow(self, points: List[Point]) -> None:
         """Desloca por uma sequência de pontos."""
         for point in points:
             self._go("travel", point)
 
-    def _go(self, kind: str, point: Point) -> None:
+    def _go(self, kind: str, point: Point, out: bool = False) -> None:
         """Acrescenta um movimento, ignorando os de comprimento zero."""
         last = (self.moves[-1].x, self.moves[-1].y) if self.moves else HOME
         if distance(last, point) > 1e-6:
-            self.moves.append(Move(kind, point[0], point[1]))
+            self.moves.append(Move(kind, point[0], point[1], out=out))
 
 
 class _Ring:

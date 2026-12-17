@@ -103,13 +103,13 @@ class Stage(tk.Canvas):
         )
         self.create_text(
             left + 2, top - 11, anchor=tk.W, fill=theme.FOAM_LINE, font=dims.FONT,
-            text="Placa de isopor %s x %s mm (não é cortada)"
+            text="Placa de isopor %s x %s mm"
             % (dims.fmt(x1 - x0), dims.fmt(y1 - y0)),
         )  # fmt: skip
 
     def _draw_intro(self) -> None:
         """Explica os primeiros passos na mesa vazia."""
-        steps = ["1. Desenhe o que quiser, clique em Sanca... ou abra um arquivo",
+        steps = ["1. Desenhe o que quiser, clique em Modelos... ou abra um arquivo",
                  "2. Clique em Cortar, confira e salve o G-code"]  # fmt: skip
         if not self.block:
             steps.insert(0, "1. Informe a Placa de isopor: o tamanho e onde ela está")

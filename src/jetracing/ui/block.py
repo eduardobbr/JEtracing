@@ -64,7 +64,7 @@ class BlockCommands:
         self.editor.say("Placa colocada. Desenhe as peças dentro dela.")
 
     def set_block(self, box: Optional[Box]) -> None:
-        """Coloca ou tira a placa e guarda para a próxima vez.
+        """Coloca ou tira a placa do trabalho atual.
 
         Args:
             box (Optional[Box]): Placa em mm, ou None para tirar.

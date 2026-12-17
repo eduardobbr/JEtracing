@@ -13,6 +13,17 @@ _CUT_FIELDS: List[Tuple[str, str]] = [
     ("lead_length", "Entrada e saída (mm)"),
     ("min_gap", "Distância mínima até onde o fio já passou (mm)"),
 ]
+_RELEASE_FIELDS: List[Tuple[str, str]] = [
+    ("overcut", "Avanço nas quinas e no fim (mm), 0 = não fazer"),
+    ("overcut_pause", "Pausa depois do avanço (s)"),
+    ("corner_pause", "Pausa nas quinas de dentro (s)"),
+    ("lead_gap", "Distância entre a entrada e a saída (mm)"),
+    ("exit_speed", "Velocidade na saída (x a de corte)"),
+    ("tab_count", "Micro-pontes por peça, 0 = nenhuma"),
+    ("tab_length", "Comprimento da micro-ponte (mm)"),
+    ("tab_height", "Altura do salto (mm)"),
+    ("tab_speed", "Velocidade no salto (x a de corte)"),
+]
 _MACHINE_FIELDS: List[Tuple[str, str]] = [
     ("wire_control", "Ligar o fio com M3 e desligar com M5"),
     ("wire_power", "Potência do fio (S), 0 = não enviar"),
@@ -26,6 +37,11 @@ _MACHINE_FIELDS: List[Tuple[str, str]] = [
     ("cut_z", "Z de corte (mm)"),
     ("plunge_feed", "Velocidade de descida do Z (mm/min)"),
 ]
+_TABS = (
+    ("Corte", _CUT_FIELDS),
+    ("Soltar", _RELEASE_FIELDS),
+    ("Máquina", _MACHINE_FIELDS),
+)
 _BLOCK = ("block_x", "block_y", "block_width", "block_height")
 
 
@@ -35,7 +51,7 @@ class SettingsPanel:
     def __init__(
         self, notebook: ttk.Notebook, settings: JobSettings, on_change: Callable
     ) -> None:
-        """Cria as abas "Corte" e "Máquina".
+        """Cria as abas "Corte", "Soltar" e "Máquina".
 
         Args:
             notebook (ttk.Notebook): Onde as abas são criadas.
@@ -43,7 +59,7 @@ class SettingsPanel:
             on_change (Callable): Chamado a cada alteração.
         """
         self._vars: Dict[str, tk.Variable] = {}
-        for title, items in (("Corte", _CUT_FIELDS), ("Máquina", _MACHINE_FIELDS)):
+        for title, items in _TABS:
             tab = ttk.Frame(notebook, padding=10)
             tab.columnconfigure(0, weight=1)
             notebook.add(tab, text=title)
@@ -134,7 +150,7 @@ class SettingsPanel:
         Raises:
             ValueError: Com a mensagem para o usuário.
         """
-        labels = dict(_CUT_FIELDS + _MACHINE_FIELDS)
+        labels = dict(_CUT_FIELDS + _RELEASE_FIELDS + _MACHINE_FIELDS)
         values = {}
         for name, var in self._vars.items():
             value = var.get()

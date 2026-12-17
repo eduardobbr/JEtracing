@@ -133,7 +133,7 @@ def leads(plan):
 
 @pytest.mark.parametrize("has_z", [False, True])
 def test_entry_and_exit_use_different_lines(has_z):
-    plan = plan_job([square(20, 20, 50)], raw(has_z=has_z))
+    plan = plan_job([square(20, 20, 50)], raw(has_z=has_z, overcut=0))
     (a, start), (end, b) = leads(plan)
     assert start == end and distance(a, b) > 0.6
 

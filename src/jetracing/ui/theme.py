@@ -99,7 +99,7 @@ def apply_theme(root: tk.Tk) -> None:
     style.configure("Notice.TFrame", background=NOTICE)
     style.configure("Notice.TLabel", background=NOTICE, foreground="#6b4a00")
     style.configure("TNotebook", background=BG, borderwidth=0)
-    style.configure("TNotebook.Tab", padding=(11, 6), background="#e6ddd2")
+    style.configure("TNotebook.Tab", padding=(8, 6), background="#e6ddd2")
     style.map(
         "TNotebook.Tab",
         background=[("selected", BG)],

@@ -14,6 +14,7 @@ from flask import (
     send_from_directory,
 )
 
+from ..core.finish import durations
 from ..core.postprocessor import generate_gcode
 from ..core.settings import JobSettings
 from ..core.toolpath import plan_job, prepare
@@ -151,7 +152,10 @@ def generate():
             "gcode": gcode,
             "line_count": gcode.count("\n"),
             "contours": [c.to_dict() for c in prepare(contours, settings)],
-            "moves": [[m.kind, m.x, m.y] for m in plan.moves],
+            "moves": [
+                ["out" if m.out else m.kind, m.x, m.y, seconds, m.pause]
+                for m, seconds in zip(plan.moves, durations(plan.moves, settings))
+            ],
             "warnings": plan.warnings,
             "stats": plan.stats,
         }

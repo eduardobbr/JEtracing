@@ -17,13 +17,15 @@ from ..core.toolpath import Plan, plan_job
 from . import dims, theme
 from .block import BlockCommands
 from .branding import apply_branding
-from .cove import CoveDialog
+from .models import ModelsDialog
 from .dialogs import ask_form
 from .editor import Editor
+from .fill import ask_and_fill
 from .files import FileCommands
 from .menus import bind_keys, build_menu, popup
 from .panels import DrawBar, PathPanel, build_toolbox
 from .settings_panel import SettingsPanel
+from .simulation import PAUSE_COLOR, STYLES
 from .viewer import Viewer
 
 log = logging.getLogger("jetracing")
@@ -82,6 +84,8 @@ class App(FileCommands, BlockCommands):
         self._build_preview()
         self.editor.attach()
         self.editor.options_changed()
+        # Reason: a placa é de cada trabalho; a do anterior não deve reaparecer.
+        self.settings.set_block(None)
         self._settings_changed()
         self.path_panel.show()
         bind_keys(self)
@@ -123,12 +127,11 @@ class App(FileCommands, BlockCommands):
         for text, command in (
             ("Importar...", self.open_dialog),
             ("Placa de isopor...", self.block_dialog),
-            ("Sanca...", self.cove_dialog),
-            ("Tamanho da mesa...", self.table_dialog),
+            ("Modelos...", self.models_dialog),
+            ("Preencher placa...", self.fill_dialog),
+            ("Mesa...", self.table_dialog),
         ):
             ttk.Button(bar, text=text, command=command).pack(side=tk.LEFT, padx=(8, 0))
-        self.file_label = ttk.Label(bar, text="Desenho novo", style="Muted.TLabel")
-        self.file_label.pack(side=tk.RIGHT, padx=8)
 
     def _build_status(self) -> None:
         """Cria a barra inferior com mensagens e coordenadas."""
@@ -137,6 +140,8 @@ class App(FileCommands, BlockCommands):
         self.status = tk.StringVar(self.root, value="Pronto")
         self.position = ttk.Label(bar, style="Bar.TLabel", width=34, anchor="e")
         self.position.pack(side=tk.RIGHT)
+        self.file_label = ttk.Label(bar, text="Desenho novo", style="Bar.TLabel")
+        self.file_label.pack(side=tk.RIGHT, padx=8)
         ttk.Label(bar, textvariable=self.status, style="Bar.TLabel").pack(side=tk.LEFT)
 
     def _build_notice(self, parent: ttk.Frame) -> None:
@@ -165,9 +170,8 @@ class App(FileCommands, BlockCommands):
         self.play_button.pack(side=tk.LEFT)
         self.slider = ttk.Scale(bar, from_=0, to=1, value=1, command=self._on_slide)
         self.slider.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=10)
-        for text, color in (
-            ("corte", "#1f5fbf"), ("entrada/saída", "#e67e22"), ("deslocamento", "#8e9aa6"),
-        ):  # fmt: skip
+        shown = [STYLES[k] for k in ("cut", "lead", "out", "tab", "travel")]
+        for color, _, text in shown + [(PAUSE_COLOR, "", "pausa")]:
             ttk.Label(bar, text="■", foreground=color).pack(side=tk.LEFT)
             ttk.Label(bar, text=text, style="Muted.TLabel").pack(
                 side=tk.LEFT, padx=(2, 8)
@@ -259,9 +263,13 @@ class App(FileCommands, BlockCommands):
             self._save_settings()
             self.viewer.fit_table()
 
-    def cove_dialog(self) -> None:
-        """Abre os modelos de sanca."""
-        CoveDialog(self)
+    def fill_dialog(self) -> None:
+        """Enche a placa com cópias do que foi desenhado."""
+        ask_and_fill(self)
+
+    def models_dialog(self) -> None:
+        """Abre o catálogo de modelos prontos."""
+        ModelsDialog(self)
 
     def _save_settings(self) -> None:
         """Guarda as configurações para a próxima vez."""
@@ -335,7 +343,7 @@ class App(FileCommands, BlockCommands):
         self.editor.choose_tool("select")
         self.editor.select(())
         self.plan, self.gcode = plan, gcode
-        self.viewer.show(self.contours, plan.moves, True)
+        self.viewer.show(self.contours, plan.moves, True, settings)
         self.slider.set(1)
         self._show_gcode()
         self.notebook.select(self._preview_tab)

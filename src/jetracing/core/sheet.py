@@ -164,10 +164,10 @@ def plan_cuts(
     moves: List[Move] = []
     here = HOME
 
-    def go(kind: str, point: Point) -> None:
+    def go(kind: str, point: Point, out: bool = False) -> None:
         nonlocal here
         if distance(here, point) > 1e-6:
-            moves.append(Move(kind, point[0], point[1]))
+            moves.append(Move(kind, point[0], point[1], out=out))
             here = point
 
     def around(goal: Point) -> List[Point]:
@@ -192,7 +192,7 @@ def plan_cuts(
         go("lead", points[0])
         for point in points[1:]:
             go("cut", point)
-        go("lead", tips[k][1 - end])
+        go("lead", tips[k][1 - end], True)
     for point in around(HOME):
         go("travel", point)
     notes = []

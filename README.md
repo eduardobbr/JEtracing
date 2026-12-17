@@ -88,10 +88,11 @@ Feche o programa e rode:
 
 ## Primeiro corte
 
-1. **Tamanho da mesa...**: informe a área da sua máquina.
-2. **Placa de isopor...**: informe o tamanho da placa e onde ela está.
-3. Clique em **Sanca...**, desenhe as peças ou abra um arquivo.
-4. Ajuste as abas **Corte** e **Máquina**.
+1. **Mesa...**: informe a área da sua máquina.
+2. **Placa de isopor...**: informe o tamanho da placa e onde ela está. O programa abre sempre sem placa.
+3. Clique em **Modelos...**, desenhe as peças ou abra um arquivo.
+   Para repetir até encher a placa, clique em **Preencher placa...**.
+4. Ajuste as abas **Corte**, **Soltar** e **Máquina**.
 5. Clique em **Cortar**, leia os avisos e confira a simulação do fio.
 6. Clique em **Salvar G-code** e carregue o `.tap` no Mach3.
 
@@ -100,17 +101,30 @@ Antes do primeiro corte real, rode o programa no Mach3 com o fio frio e sem mate
 ## Desenhar
 
 A área branca é a **mesa da máquina em escala real**, com réguas em mm. Informe o tamanho
-da sua em **Tamanho da mesa...**. A posição da peça na mesa é a posição do corte.
+da sua em **Mesa...**. A posição da peça na mesa é a posição do corte.
 
 Em **Placa de isopor...** informe o tamanho da placa e a que distância do X0 Y0 ela está.
 Ela aparece em azul, **nunca é cortada**, e o programa avisa se alguma peça passar dela. Se
 você desenhar a placa como um retângulo em volta das peças, ele pergunta se é a placa antes
 de gerar o corte.
 
-O botão **Sanca...** traz perfis prontos (cavada, arredondada, ondulada, clássica, reta e com
-aba para LED). Escolha o modelo, quanto avança no teto, quanto desce na parede e quantas
-peças. O desenho é a sanca **vista de lado**; o comprimento dela é o da placa no sentido do
-fio. Depois dá para mudar o formato com **Curvar lado** e **Vértices**.
+O botão **Modelos...** traz 72 peças prontas, separadas em abas: sancas, cornijas, janelas e
+portas, peitoris, frisos e rodapés, colunas e fachada (arcos, frontões, balaústre, capitel,
+painéis). Escolha o modelo, as medidas e quantas peças. As molduras aparecem **vistas de
+lado**; o comprimento delas é o da placa no sentido do fio. Depois dá para mudar o formato com
+**Curvar lado** e **Vértices**.
+
+O botão **Preencher placa...** repete o que você desenhou até não caber mais:
+
+- Com peças selecionadas, repete só elas. Sem seleção, repete o desenho todo, alternando as
+  peças diferentes.
+- O programa testa várias arrumações (fileiras, pares encaixados, padrões repetidos), gira
+  as peças de 90 em 90 graus se você deixar, e fica com a que couber mais. Não há garantia
+  matemática de ser o máximo absoluto.
+- Menos espaço entre as peças cabe mais, até o mínimo em que o fio passa na ida e na volta.
+  Com 6 mm a entrada e saída nas quinas cabe inteira.
+- O que não foi selecionado fica no lugar. Clicar de novo refaz as cópias; **Desfazer** volta.
+- O limite é de 300 peças por placa.
 
 As medidas aparecem enquanto você desenha, move ou redimensiona. Em vermelho, o tamanho
 da peça; em verde, a distância até as peças vizinhas; em marrom, até a borda da mesa.
@@ -160,12 +174,40 @@ A versão web não tem as ferramentas de desenho.
 | Potência do fio (S) | Use 0 se a temperatura é ajustada na fonte. |
 | Largura do corte (kerf) | Corte um quadrado de 100 mm com kerf 0. O valor é 100 menos a medida obtida. |
 | Distância mínima até onde o fio já passou | Comece com 0,3 mm. Aumente se a espuma derreter entre duas passadas. |
+| Velocidade de deslocamento | Só vale **fora** da placa. Dentro do isopor o fio precisa derreter o caminho e anda, no máximo, na velocidade de corte. Sem placa informada, tudo vai na velocidade de corte. |
 | Cantos exatos (G61) | Cantos mais vivos, mas o fio para neles e derrete um pouco mais. |
+
+### Aba Soltar: para a peça não colar no bloco
+
+Tudo aqui é feito só com caminho, velocidade e pausa; a temperatura continua na sua fonte.
+
+| Campo | De fábrica | O que faz |
+|---|---|---|
+| Avanço nas quinas e no fim | 1,5 mm | O fio passa da quina, dá a volta na sobra e entra no outro lado. No fim do corte, segue em frente antes de sair. |
+| Pausa depois do avanço | 0,3 s | Espera o meio do fio chegar. Fica na sobra, não na peça. |
+| Pausa nas quinas de dentro | 0 | Ali o fio não pode passar reto. Se sair arredondada, teste 0,3 s. |
+| Distância entre a entrada e a saída | 1,5 mm | O fio sai por uma linha diferente da que entrou. Em vão apertado, usa o que couber. |
+| Velocidade na saída | 1,4 x | Saída da peça e volta ao X0 Y0. Se o fio arquear ou puxar a espuma, use 1. |
+| Micro-pontes por peça | 0 | Desvios rápidos pela sobra nos lados retos mais longos. |
+| Comprimento, altura e velocidade do salto | 3 mm, 2 mm, 2 x | Formato do desvio. |
+
+**As pausas são em segundos.** O programa escreve `G4 P0.3` ou `G4 P300` conforme a opção
+"Mach3 com G4 em milissegundos" da aba Máquina. Com ela errada, `P300` seria 5 minutos parado.
+
+**A micro-ponte não prende a peça** como numa fresa: o fio corta também durante o salto. O
+que fica é um ressalto na peça, para destacar ou lixar.
 
 O zero da peça (X0 Y0) deve ficar com o fio **fora do bloco**.
 
 ## Como o trajeto é feito
 
+- **O caminho é o mais rápido entre os calculados.** O programa planeja de várias formas e
+  fica com a de menor tempo. Em geral ganha o corte em corrente: ao chegar à quina de uma
+  peça, o fio passa para a vizinha, corta, volta e continua de onde parou. Peças empilhadas
+  têm as laterais cortadas numa subida só. Para economizar, deixe as peças alinhadas, perto
+  umas das outras (uns 6 mm) e perto do X0 Y0.
+- **Nas quinas o fio passa reto e volta pela sobra,** porque o meio dele anda atrasado e
+  arredondaria o canto. Se a vizinha estiver perto demais, a volta diminui ou não é feita.
 - **O fio não repassa.** Ele fica sempre a pelo menos a **distância mínima** (aba Corte,
   0,3 mm de fábrica) das outras peças e de onde já passou. A única exceção é o ponto em que
   o contorno começa e termina: sem fechar ali, a peça não se solta. A entrada e a saída

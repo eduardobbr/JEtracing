@@ -1,6 +1,5 @@
 """Área de trabalho: mesa, grade, réguas, peças e simulação."""
 
-import bisect
 import tkinter as tk
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Set, Tuple
@@ -9,17 +8,14 @@ import numpy as np
 
 from ..core.geometry import Contour, Point, bounds, distance
 from ..core.nesting import build_tree, walk
+from ..core.settings import JobSettings
 from ..core.snap import SNAP_PX, Box, Snap, SnapIndex
 from ..core.toolpath import Move
 from . import dims, theme
-from .stage import RULER, Stage
+from .pixels import to_pixels
+from .simulation import SimulationView
+from .stage import RULER
 
-MOVE_COLORS = {
-    "cut": "#1f5fbf",
-    "lead": "#e67e22",
-    "travel": "#8e9aa6",
-    "rapid": "#b58fd0",
-}
 PICK_PX = 8
 
 
@@ -33,7 +29,7 @@ class MouseEvent:
     shift: bool
 
 
-class Viewer(Stage):
+class Viewer(SimulationView):
     """Canvas com a mesa em escala e as ferramentas de desenho."""
 
     def __init__(self, parent: tk.Misc) -> None:
@@ -60,7 +56,7 @@ class Viewer(Stage):
         self.contents: Dict[int, Set[int]] = {}
         self.table_note = ""
         self._depths: List[Tuple[int, int]] = []
-        self._lengths: List[float] = [0.0]
+        self._times: List[float] = [0.0]
         self._scale, self._ox, self._oy = 1.0, 0.0, 0.0
         self._fit: Optional[str] = "table"
         self._down: Optional[MouseEvent] = None
@@ -123,18 +119,24 @@ class Viewer(Stage):
         arr = np.asarray(points, dtype=float)
         if closed:
             arr = np.vstack([arr, arr[:1]])
-        arr = arr * (self._scale, -self._scale) + (self._ox, self._oy)
-        return arr.ravel().tolist()
+        return to_pixels(arr, self._scale, self._ox, self._oy)
 
     # Conteúdo ----------------------------------------------------------------
 
-    def show(self, contours: List[Contour], moves: List[Move], fit: bool) -> None:
+    def show(
+        self,
+        contours: List[Contour],
+        moves: List[Move],
+        fit: bool,
+        settings: Optional[JobSettings] = None,
+    ) -> None:
         """Troca o conteúdo exibido.
 
         Args:
             contours (List[Contour]): Desenho.
             moves (List[Move]): Trajeto, vazio se ainda não foi gerado.
             fit (bool): Se deve enquadrar.
+            settings (Optional[JobSettings]): Velocidades, para a simulação.
         """
         self.contours, self.moves, self.progress = contours, moves, 1.0
         self.index = SnapIndex(contours, self.area)
@@ -148,11 +150,7 @@ class Viewer(Stage):
             for n in nodes
             if n.children
         }
-        self._lengths = [0.0]
-        pos: Point = (0.0, 0.0)
-        for move in moves:
-            self._lengths.append(self._lengths[-1] + distance(pos, (move.x, move.y)))
-            pos = (move.x, move.y)
+        self.load_times(settings or JobSettings())
         if fit:
             self.fit()
         else:
@@ -210,17 +208,6 @@ class Viewer(Stage):
             closer (bool): True para aproximar.
         """
         self._zoom_at(self.winfo_width() / 2, self.winfo_height() / 2, closer)
-
-    def set_progress(self, value: float) -> None:
-        """Define a fração do trajeto já percorrida na simulação.
-
-        Args:
-            value (float): Entre 0 e 1.
-        """
-        self.progress = min(max(value, 0.0), 1.0)
-        self.delete("moves")
-        self._draw_moves()
-        self.tag_raise("ruler")
 
     def _zoom_at(self, x: float, y: float, closer: bool) -> None:
         """Aplica zoom mantendo fixo o ponto sob o cursor."""
@@ -422,7 +409,7 @@ class Viewer(Stage):
         hole = theme.FOAM if self.block else theme.TABLE
         for depth, i in self._depths:
             self.create_polygon(
-                *self.flat(self.contours[i].points, False),
+                *self.flat(self.contours[i].points, True),
                 fill=theme.PART if depth % 2 == 0 else hole, width=0,
             )  # fmt: skip
         for i, contour in enumerate(self.contours):
@@ -431,41 +418,6 @@ class Viewer(Stage):
             self.create_line(
                 *self.flat(contour.points, contour.closed),
                 fill="#c9bfb3" if busy else color, width=2,
-            )  # fmt: skip
-
-    def _draw_moves(self) -> None:
-        """Desenha o trajeto até o ponto atual da simulação."""
-        if not self.moves:
-            return
-        target = self._lengths[-1] * self.progress
-        # Reason: a posição exata costuma cair no meio de um movimento.
-        count = min(bisect.bisect_left(self._lengths, target), len(self.moves))
-        pos: Point = (0.0, 0.0)
-        run, kind = [pos], ""
-        for i, move in enumerate(self.moves[:count]):
-            end = (move.x, move.y)
-            if i == count - 1:
-                size = self._lengths[i + 1] - self._lengths[i]
-                t = (target - self._lengths[i]) / size if size else 1.0
-                end = (pos[0] + (end[0] - pos[0]) * t, pos[1] + (end[1] - pos[1]) * t)
-            if move.kind != kind:
-                self._draw_run(run, kind)
-                run, kind = [pos], move.kind
-            run.append(end)
-            pos = end
-        self._draw_run(run, kind)
-        x, y = self.to_screen(pos)
-        self.create_oval(
-            x - 6, y - 6, x + 6, y + 6, fill=theme.DANGER, outline="white", tags="moves"
-        )
-
-    def _draw_run(self, run: List[Point], kind: str) -> None:
-        """Desenha movimentos seguidos do mesmo tipo, com seta de sentido."""
-        if kind and len(run) > 1:
-            dash = (5, 4) if kind in ("travel", "rapid") else ()
-            self.create_line(
-                *self.flat(run, False), fill=MOVE_COLORS[kind], width=2,
-                arrow=tk.LAST, dash=dash, tags="moves",
             )  # fmt: skip
 
     def _draw_marks(self) -> None:

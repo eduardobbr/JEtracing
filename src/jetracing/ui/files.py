@@ -144,6 +144,7 @@ class FileCommands:
         if not self._confirm_discard():
             return
         self.contours, self.filename = [], ""
+        self.set_block(None)
         self.editor.history.clear()
         self.editor.dirty = False
         self.file_label.config(text="Desenho novo")

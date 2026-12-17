@@ -63,6 +63,18 @@
                 {{ number('margin', 'Margem até o X0 Y0 (mm)', 10) }}
             </div>
             <div class="section">
+                <h2>Soltar a peça</h2>
+                {{ number('overcut', 'Avanço nas quinas e no fim (mm), 0 = não fazer', 1.5) }}
+                {{ number('overcut_pause', 'Pausa depois do avanço (s)', 0.3) }}
+                {{ number('corner_pause', 'Pausa nas quinas de dentro (s)', 0) }}
+                {{ number('lead_gap', 'Distância entre a entrada e a saída (mm)', 1.5) }}
+                {{ number('exit_speed', 'Velocidade na saída (x a de corte)', 1.4) }}
+                {{ number('tab_count', 'Micro-pontes por peça, 0 = nenhuma', 0) }}
+                {{ number('tab_length', 'Comprimento da micro-ponte (mm)', 3) }}
+                {{ number('tab_height', 'Altura do salto (mm)', 2) }}
+                {{ number('tab_speed', 'Velocidade no salto (x a de corte)', 2) }}
+            </div>
+            <div class="section">
                 <h2>Máquina</h2>
                 {{ check('wire_control', 'Ligar o fio com M3 e desligar com M5', True) }}
                 {{ number('wire_power', 'Potência do fio (S), 0 = não enviar', 0) }}
@@ -100,7 +112,7 @@
                     <label class="canvas-status">Simulação
                         <input type="range" id="progress" min="0" max="1" step="0.001" value="1" disabled>
                     </label>
-                    <div class="canvas-status">Azul: corte | Laranja: entrada e saída | Tracejado: deslocamento</div>
+                    <div class="canvas-status">Azul: corte | Laranja: entrada e avanço | Verde: saída rápida | Rosa: micro-ponte | Tracejado: deslocamento | Ponto vermelho: pausa</div>
                     <ul id="warnings"></ul>
                 </div>
             </div>

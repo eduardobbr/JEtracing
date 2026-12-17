@@ -36,12 +36,17 @@ class Move:
     """Movimento até (x, y).
 
     ``kind``: ``cut`` (contorno), ``lead`` (entrada ou saída), ``travel``
-    (deslocamento com o fio no plano) ou ``rapid`` (fio recuado).
+    (deslocamento com o fio no plano), ``tab`` (desvio de uma micro-ponte) ou
+    ``rapid`` (fio recuado). ``fast`` marca
+    o deslocamento fora do isopor; ``out``, uma saída; ``pause`` é a espera, em segundos, no fim.
     """
 
     kind: str
     x: float
     y: float
+    fast: bool = False
+    pause: float = 0.0
+    out: bool = False
 
 
 def _spread(a: float, b: float) -> float:
@@ -105,10 +110,10 @@ class Planner:
         self._pieces: List[List[Point]] = []
         self._lines = np.zeros((0, 4))
 
-    def _go(self, kind: str, point: Point) -> None:
+    def _go(self, kind: str, point: Point, out: bool = False) -> None:
         """Acrescenta um movimento, ignorando os de comprimento zero."""
         if distance(self.position, point) > 1e-6:
-            self.moves.append(Move(kind, point[0], point[1]))
+            self.moves.append(Move(kind, point[0], point[1], out=out))
             self.position = point
 
     # Escolha da entrada -----------------------------------------------------
@@ -251,7 +256,7 @@ class Planner:
                 self._go("travel", piece[-2])
             self._go("lead", piece[-1])
             self._cut(contour, index)
-            self._go("lead", tip)
+            self._go("lead", tip, True)
             out = [contour.points[last], tip]
             self._commit(worlds, out, "end")
             self._pieces += [piece, out]
@@ -310,7 +315,7 @@ class Planner:
             route = world.route(self.position, HOME)
             if route is not None:
                 for point in route:
-                    self._go("travel", point)
+                    self._go("travel", point, True)
                 return
         raise NoPath(0)
 
@@ -367,7 +372,7 @@ class Planner:
         self._go("lead", contour.points[index])
         self._cut(contour, index)
         if pair:
-            self._go("lead", pair[1])
+            self._go("lead", pair[1], True)
             for tip, i in ((pair[0], index), (pair[1], last)):
                 track = _segment(tip, contour.points[i])
                 self._lines = np.vstack([self._lines, track])

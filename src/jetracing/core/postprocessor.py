@@ -3,6 +3,7 @@
 import unicodedata
 from typing import List
 
+from .finish import speed_of
 from .settings import JobSettings
 from .toolpath import Plan
 
@@ -61,12 +62,12 @@ def generate_gcode(plan: Plan, settings: JobSettings, title: str = "") -> str:
     ]
     if settings.has_z:
         lines.append("G0 " + z_word(settings.safe_z))
+    second = 1000 if settings.dwell_in_ms else 1
     if settings.wire_control:
         power = " S%g" % settings.wire_power if settings.wire_power > 0 else ""
         lines.append("M3" + power)
         if settings.warmup_seconds > 0:
-            dwell = settings.warmup_seconds * (1000 if settings.dwell_in_ms else 1)
-            lines.append("G4 P%g" % dwell)
+            lines.append("G4 P%g" % (settings.warmup_seconds * second))
 
     lowered = False
     last_feed = ""
@@ -87,10 +88,11 @@ def generate_gcode(plan: Plan, settings: JobSettings, title: str = "") -> str:
             lowered = True
         if xy == last_xy:
             continue
-        speed = settings.travel_feed if move.kind == "travel" else settings.feed_rate
-        feed = "F" + num(speed * factor)
+        feed = "F" + num(speed_of(move, settings) * factor)
         lines.append("G1 " + xy + ("" if feed == last_feed else " " + feed))
         last_feed, last_xy = feed, xy
+        if move.pause > 0:
+            lines.append("G4 P%g" % (move.pause * second))
     if lowered:
         lines.append("G0 " + z_word(settings.safe_z))
     if settings.wire_control:

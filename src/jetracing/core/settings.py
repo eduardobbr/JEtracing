@@ -22,6 +22,21 @@ class JobSettings:
     lead_length: float = 3.0
     # Distância mínima entre o fio e as peças ou por onde ele já passou.
     min_gap: float = 0.3
+    # Quanto o fio passa da quina, ou do fim do corte, antes de seguir; 0 = nada.
+    overcut: float = 1.5
+    # Espera, em segundos, depois desse avanço, para o meio do fio chegar.
+    overcut_pause: float = 0.3
+    # Espera, em segundos, nas quinas em que o fio não pode passar reto.
+    corner_pause: float = 0.0
+    # Distância entre a linha por onde o fio entra e a linha por onde sai.
+    lead_gap: float = 1.5
+    # Multiplica a velocidade de corte nas saídas.
+    exit_speed: float = 1.4
+    # Desvios rápidos que deixam um trecho do contorno sem cortar; 0 = nenhum.
+    tab_count: float = 0.0
+    tab_length: float = 3.0
+    tab_height: float = 2.0
+    tab_speed: float = 2.0
     scale: float = 1.0
     move_to_origin: bool = True
     margin: float = 10.0
@@ -66,6 +81,11 @@ class JobSettings:
         for name, label in (
             ("kerf", "A largura do corte"),
             ("lead_length", "A entrada/saída"),
+            ("overcut", "O avanço nas quinas"),
+            ("overcut_pause", "A pausa depois do avanço"),
+            ("lead_gap", "A distância entre a entrada e a saída"),
+            ("tab_count", "A quantidade de micro-pontes"),
+            ("corner_pause", "A pausa nas quinas"),
             ("margin", "A margem"),
             ("wire_power", "A potência do fio"),
             ("warmup_seconds", "O aquecimento"),
@@ -76,6 +96,28 @@ class JobSettings:
                 errors.append("%s não pode ser negativa." % label)
         if not 0.05 <= self.min_gap <= 50:
             errors.append("A distância mínima do fio deve ficar entre 0,05 e 50 mm.")
+        for name, label in (
+            ("exit_speed", "O multiplicador da saída"),
+            ("tab_speed", "O multiplicador das micro-pontes"),
+        ):
+            if not 1 <= getattr(self, name) <= 5:
+                errors.append("%s deve ficar entre 1 e 5." % label)
+        if max(self.overcut_pause, self.corner_pause) > 10:
+            # Reason: 300 digitado aqui, pensando em ms, seriam 5 minutos parado.
+            errors.append("As pausas são em segundos; use no máximo 10 (300 ms = 0,3).")
+        if max(self.overcut, self.lead_gap) > 20:
+            errors.append("O avanço e a distância entrada/saída vão até 20 mm.")
+        if self.tab_count > 0 and not (
+            0.5 <= self.tab_length <= 50 and 0.5 <= self.tab_height <= 20
+        ):
+            errors.append(
+                "Micro-pontes: use de 0,5 a 50 mm de comprimento e até 20 mm "
+                "de altura."
+            )
+        if self.tab_count != int(self.tab_count) or self.tab_count > 50:
+            errors.append(
+                "As micro-pontes por peça devem ser um número inteiro até 50."
+            )
         if self.units not in ("mm", "inches"):
             errors.append("A unidade deve ser mm ou inches.")
         if self.has_z and self.safe_z <= self.cut_z:

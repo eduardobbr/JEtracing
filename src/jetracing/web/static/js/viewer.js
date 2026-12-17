@@ -1,5 +1,5 @@
 /** Área de desenho: zoom, arraste, seleção e simulação do trajeto. */
-const MOVE_COLORS = { cut: '#1f5fbf', lead: '#e67e22', travel: '#8e9aa6', rapid: '#c0a0d0' };
+const MOVE_COLORS = { cut: '#1f5fbf', lead: '#e67e22', out: '#1e9e57', tab: '#c2339b', travel: '#8e9aa6', rapid: '#c0a0d0' };
 
 class Viewer {
     constructor(canvas, onSelect) {
@@ -8,7 +8,7 @@ class Viewer {
         this.onSelect = onSelect;
         this.contours = [];
         this.moves = [];
-        this.lengths = [0];
+        this.times = [0];
         this.progress = 1;
         this.selected = null;
         this.point = null;
@@ -30,12 +30,9 @@ class Viewer {
         this.contours = contours;
         this.moves = moves;
         this.progress = 1;
-        this.lengths = [0];
-        let pos = [0, 0];
-        for (const [, x, y] of moves) {
-            this.lengths.push(this.lengths[this.lengths.length - 1] + Math.hypot(x - pos[0], y - pos[1]));
-            pos = [x, y];
-        }
+        // Instante em que cada movimento termina, em segundos.
+        this.times = [0];
+        for (const move of moves) this.times.push(this.times[this.times.length - 1] + move[3]);
         if (fit) this.fit(); else this.draw();
     }
 
@@ -142,11 +139,11 @@ class Viewer {
         this.ctx.setLineDash([]);
     }
 
-    dot(p, color, label = '') {
+    dot(p, color, label = '', size = 5) {
         const [x, y] = this.toScreen(p);
         this.ctx.fillStyle = color;
         this.ctx.beginPath();
-        this.ctx.arc(x, y, 5, 0, 2 * Math.PI);
+        this.ctx.arc(x, y, size, 0, 2 * Math.PI);
         this.ctx.fill();
         this.ctx.textAlign = 'center';
         this.ctx.font = '12px sans-serif';
@@ -174,16 +171,19 @@ class Viewer {
 
     drawMoves() {
         if (!this.moves.length) return;
-        const target = this.lengths[this.lengths.length - 1] * this.progress;
+        const target = this.times[this.times.length - 1] * this.progress;
         let pos = [0, 0];
         let run = [pos];
         let kind = null;
+        const pauses = [];
         const flush = () => {
             if (kind) this.line(run, MOVE_COLORS[kind], 2, kind === 'travel' || kind === 'rapid' ? [5, 4] : []);
         };
-        for (let i = 0; i < this.moves.length && this.lengths[i] < target; i++) {
-            const [next, x, y] = this.moves[i];
-            const t = Math.min((target - this.lengths[i]) / (this.lengths[i + 1] - this.lengths[i]), 1);
+        for (let i = 0; i < this.moves.length && this.times[i] < target; i++) {
+            const [next, x, y, seconds, pause] = this.moves[i];
+            const moving = seconds - pause;
+            const t = moving > 0 ? Math.min((target - this.times[i]) / moving, 1) : 1;
+            if (pause > 0 && t === 1) pauses.push([x, y]);
             const end = [pos[0] + (x - pos[0]) * t, pos[1] + (y - pos[1]) * t];
             if (next !== kind) {
                 flush();
@@ -194,6 +194,7 @@ class Viewer {
             pos = end;
         }
         flush();
+        pauses.forEach((p) => this.dot(p, '#c0392b', '', 2.5));
         this.dot(pos, '#e74c3c');
     }
 }

@@ -26,7 +26,7 @@
 
 - [ ] Rodar o workflow e testar os executáveis em Windows 7, 10 e 11 reais
 - [ ] Validar o G-code no Mach3 da máquina (fio frio, depois em sobra)
-- [ ] Confirmar os eixos da máquina; corte com duas torres (XYUV) não é suportado
+- [x] Eixos da máquina confirmados: só X e Y (2026-12-17); duas torres (XYUV) não é suportado
 - [ ] Receber o restante da lista de requisitos, cortada em "O tratamento..."
 
 - [x] Peças encaixadas com vãos de ~1 mm: modo cuidadoso troca a entrada; mensagens de espaço mais claras (2026-12-16)
@@ -34,10 +34,17 @@
 - [x] Ferramenta Cortar placa: divide de borda a borda e volta por fora (2026-12-16)
 - [x] Sancas prontas por modelo e medida (2026-12-16)
 - [x] Lápis à mão livre e botão Cortar com simulação (2026-12-16)
+- [x] Curvas pareciam onduladas na tela por causa do arredondamento de pixels (2026-12-17)
+- [x] Programa abre sem placa; a do trabalho anterior não reaparece (2026-12-17)
+- [x] Caminho mais rápido: corte em corrente, entrada e saída nas quinas, pausa, velocidade só fora do isopor (2026-12-17)
+- [x] Soltar a peça: avanço com pausa, entrada e saída afastadas, saída rápida, micro-pontes; simulador no tempo real (2026-12-17)
+- [x] Preencher a placa com o máximo de peças (2026-12-17)
+- [x] Catálogo Modelos com 72 peças para obra, em 7 abas (2026-12-17)
 
 ## Descoberto durante o trabalho
 
-- [ ] Guardar a placa junto com o desenho JSON; hoje ela fica nas configurações do computador
+- [ ] Peças encostadas: cortar o lado em comum uma vez só (hoje são recusadas)
+- [ ] Guardar a placa junto com o desenho JSON; hoje ela é esquecida ao fechar o programa
 
 - [ ] Muitas linhas abertas próximas às vezes não têm trajeto em sequência; hoje o G-code é recusado
 - [ ] DC1: círculos, textos e outros tipos ainda não decodificados (faltam arquivos de exemplo)

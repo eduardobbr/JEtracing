@@ -121,3 +121,20 @@ def test_draw_curve_and_bend_with_mouse(app):
         click(app, p)
     assert len(app.contours) == 2 and app.contours[1].closed
     assert app.generate()
+
+
+def test_sheet_does_not_come_back(app):
+    """A placa some no desenho novo e ao abrir o programa de novo."""
+    from jetracing.core.settings import load_settings
+    from jetracing.ui.app import App
+
+    app.set_block((300, 420, 1205, 1200))
+    assert load_settings(app._settings_path).block_width == 905
+    window = type(app.root)()
+    try:
+        assert App(window).viewer.block is None
+    finally:
+        window.destroy()
+    app.new_drawing()
+    assert app.viewer.block is None
+    assert load_settings(app._settings_path).block_width == 0
